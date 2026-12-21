@@ -10,7 +10,7 @@ from django.http import Http404
 from django.urls import reverse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.exceptions import PermissionDenied
-from django.utils.html import format_html
+from django.utils.html import format_html, escape
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
 from payments import RedirectNeeded, PaymentStatus
@@ -231,9 +231,9 @@ def ticket_payment(request, slug, ticket_id):
         # special payment info page, adding the ticket code/title.
         content = ticket.type.special_payment_page.content
         replacements = [
-            ("CORIOLIS_TICKET_PRICE", str(ticket.get_price())),
-            ("CORIOLIS_TICKET_NAME", ticket.name),
-            ("CORIOLIS_TICKET_CODE", ticket.get_code()),
+            ("CORIOLIS_TICKET_PRICE", escape(str(ticket.get_price()))),
+            ("CORIOLIS_TICKET_NAME", escape(ticket.name)),
+            ("CORIOLIS_TICKET_CODE", escape(ticket.get_code())),
         ]
 
         for token, replacement in replacements:
