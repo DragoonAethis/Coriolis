@@ -31,7 +31,7 @@ def check_org_perms(org: EventOrg, user: User, perms: list[str]):
     if not user.is_authenticated:
         raise PermissionDenied
 
-    if user != org.owner and not user.has_perms(perms):
+    if user != org.owner and not (user.is_staff and user.has_perms(perms)):
         raise PermissionDenied
 
 
@@ -68,7 +68,7 @@ def download_invoice(request, slug, org_id, invoice_id):
         "events.crew_orgs_view_billing_details",
     ])
 
-    invoice: EventOrgInvoice = get_object_or_404(EventOrgInvoice, event=event, id=invoice_id)
+    invoice: EventOrgInvoice = get_object_or_404(EventOrgInvoice, event=event, event_org=org, id=invoice_id)
 
     try:
         invoice_handle = invoice.file.open("rb")

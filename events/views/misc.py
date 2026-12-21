@@ -1,4 +1,5 @@
 import datetime
+from typing import Any
 
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Submit
@@ -6,7 +7,9 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
-from django.shortcuts import render, redirect, get_object_or_404, reverse
+from django.urls import reverse
+from django.shortcuts import render, redirect, get_object_or_404
+from django.core.exceptions import PermissionDenied
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
@@ -31,7 +34,7 @@ def event_index(request, slug):
     event = get_object_or_404(Event, slug=slug)
 
     now = datetime.datetime.now()
-    context = {"event": event}
+    context: dict[str, Any] = {"event": event}
 
     if request.user.is_authenticated:
         # fmt: off
@@ -144,22 +147,24 @@ def ticket_picker(request, slug):
     )
 
 
-def get_event_and_ticket(slug, ticket_id) -> tuple[Event, Ticket]:
+def get_event_and_ticket(request, slug, ticket_id) -> tuple[Event, Ticket]:
     event = get_object_or_404(Event, slug=slug)
+    if request.user.is_anonymous:
+        raise PermissionDenied(_("You must be logged in to view this page."))
+
     ticket = get_object_or_404(Ticket, id=ticket_id, event=event)
+    if not ticket.user_id == request.user.id:
+        if request.user.is_staff and request.user.has_perm("events.view_ticket"):
+            messages.warning(request, _("This ticket is not yours!"))
+        else:
+            raise PermissionDenied(_("You don't own this ticket!"))
+
     return event, ticket
 
 
 @login_required
 def ticket_details(request, slug, ticket_id):
-    event, ticket = get_event_and_ticket(slug, ticket_id)
-
-    if not ticket.user_id == request.user.id:
-        if request.user.is_staff and request.user.has_perm("events.view_ticket"):
-            messages.warning(request, _("This ticket is not yours!"))
-        else:
-            messages.error(request, _("You don't own this ticket!"))
-            return redirect("event_index", event.slug)
+    event, ticket = get_event_and_ticket(request, slug, ticket_id)
 
     return render(
         request,
@@ -180,10 +185,12 @@ def ticket_details(request, slug, ticket_id):
     )
 
 
+@login_required
 def ticket_post_registration(request, slug, ticket_id):
-    event, ticket = get_event_and_ticket(slug, ticket_id)
+    event, ticket = get_event_and_ticket(request, slug, ticket_id)
+
     now = datetime.datetime.now()
-    context = {
+    context: dict[str, Any] = {
         "event": event,
         "ticket": ticket,
     }
@@ -204,15 +211,11 @@ def ticket_post_registration(request, slug, ticket_id):
 
 @login_required
 def ticket_payment(request, slug, ticket_id):
-    event, ticket = get_event_and_ticket(slug, ticket_id)
+    event, ticket = get_event_and_ticket(request, slug, ticket_id)
 
     if not event.payment_enabled:
         # Nobody should get there in the first place, but...
         messages.error(request, "Payments temporarily disabled - sorry!")
-        return redirect("event_index", event.slug)
-
-    if not ticket.user_id == request.user.id:
-        messages.error(request, _("You don't own this ticket!"))
         return redirect("event_index", event.slug)
 
     if ticket.paid:
@@ -325,7 +328,7 @@ def ticket_payment(request, slug, ticket_id):
 
 @login_required
 def ticket_payment_finalize(request, slug, ticket_id, payment_id):
-    event, ticket = get_event_and_ticket(slug, ticket_id)
+    event, ticket = get_event_and_ticket(request, slug, ticket_id)
     payment = get_object_or_404(Payment, id=payment_id, ticket=ticket)
 
     if payment.status == PaymentStatus.WAITING:

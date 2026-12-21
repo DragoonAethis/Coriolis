@@ -153,7 +153,7 @@ urlpatterns = [
         name="crew_orgs_details",
     ),
     path(
-        ":event/<slug:slug>/crew/orgs/<uuid:org_id>/tickets/generate",
+        "event/<slug:slug>/crew/orgs/<uuid:org_id>/tickets/generate",
         crew_event_org_generate_tickets,
         name="crew_orgs_tickets_generate"
     ),
